@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import javax.swing.JPasswordField;
 
 public final class App {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -36,6 +37,9 @@ public final class App {
     private final DefaultTableModel memberBookingModel = model("ID", "Bus", "Rute", "Keberangkatan", "Kursi", "Harga (Rp)", "Status", "Dipesan");
     private final JTable memberBookings = new JTable(memberBookingModel);
     private Database.Member currentMember;
+    
+    // ===== Status login admin =====
+    private boolean adminLoggedIn = false;
 
     private final JTextField busName = new JTextField(14);
     private final JTextField origin = new JTextField(10);
@@ -54,15 +58,89 @@ public final class App {
         frame.setSize(1100, 720);
         frame.setLocationRelativeTo(null);
 
+        
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Member - Pemesanan", createMemberPanel());
         tabs.addTab("Admin - Kelola Bus", createAdminPanel());
+
+        // ===== pembatasan akses tab admiin =====
+        tabs.addChangeListener(event -> {
+            if (tabs.getSelectedIndex() == 1 && !adminLoggedIn) {
+                if (!loginAdmin()) {
+                     tabs.setSelectedIndex(0);
+                }
+            }
+        });
+
         frame.add(tabs);
+        
         refreshMemberTrips();
         refreshTrips();
         refreshBookings();
         frame.setVisible(true);
     }
+    
+    // ===== Proses perubahan login admin =====
+    private boolean loginAdmin() {
+        JTextField username = new JTextField(15);
+        JPasswordField password = new JPasswordField(15);
+
+        JPanel panel = new JPanel(new GridLayout(2, 2, 8, 8));
+        panel.add(new JLabel("Username:"));
+        panel.add(username);
+        panel.add(new JLabel("Password:"));
+        panel.add(password);
+
+        int result = JOptionPane.showConfirmDialog(
+                frame,
+                panel,
+                "Login Admin",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (result != JOptionPane.OK_OPTION) {
+            return false;
+        }
+
+        char[] passwordValue = password.getPassword();
+
+        try {
+            boolean valid = database.authenticateAdmin(
+                    username.getText().trim(),
+                    passwordValue
+            );
+
+            if (valid) {
+                adminLoggedIn = true;
+                message("Login Admin berhasil!");
+                return true;
+            }
+
+            message("Username atau password salah!");
+            return false;
+
+        } catch (SQLException e) {
+            message("Gagal melakukan login: " + e.getMessage());
+            return false;
+
+        } finally {
+            java.util.Arrays.fill(passwordValue, '\0');
+        }
+    }
+
+    // ===== Fitur logout admin ====
+    private void logoutAdmin() {
+        adminLoggedIn = false;
+
+        JTabbedPane tabs = (JTabbedPane)
+                frame.getContentPane().getComponent(0);
+
+        tabs.setSelectedIndex(0);
+
+        message("Admin berhasil logout.");
+    }
+
 
     // Menyusun form profil, pilihan perjalanan, dan tabel pesanan member.
     private JPanel createMemberPanel() {
@@ -122,6 +200,7 @@ public final class App {
         actions.add(button("Hapus Perjalanan", this::deleteTrip));
         actions.add(button("Bersihkan Form", this::clearTripForm));
         actions.add(button("Muat Ulang", this::refreshTrips));
+        actions.add(button("Logout Admin", this::logoutAdmin));
 
         JPanel header = new JPanel(new BorderLayout());
         header.add(form, BorderLayout.CENTER);

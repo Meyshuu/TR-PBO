@@ -9,6 +9,12 @@ import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+// ===== Import keamanan password admiin =====
+import java.security.SecureRandom;
+import java.security.spec.KeySpec;
+import java.util.Base64;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 final class Database {
     private static final String URL = "jdbc:sqlite:bus_ticket.db";
@@ -82,6 +88,18 @@ final class Database {
                     """);
             statement.execute("CREATE INDEX IF NOT EXISTS idx_bookings_member ON bookings(member_id)");
             statement.execute("CREATE INDEX IF NOT EXISTS idx_bookings_trip ON bookings(trip_id)");
+            
+            // ===== Tabel admin =====
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS admins (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        username TEXT NOT NULL UNIQUE,
+                        password_hash TEXT NOT NULL
+                    )
+                    """);
+            
+            // ===== Memastikan akun admin default tersedia =====
+            ensureDefaultAdmin(connection);
             try (ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM trips")) {
                 if (rs.next() && rs.getInt(1) == 0) {
                     seedTrips(connection);
@@ -89,6 +107,89 @@ final class Database {
             }
         }
     }
+    
+    // ===== Membuat akun admin default =====
+    private void ensureDefaultAdmin(Connection connection) throws SQLException {
+        String sql = "SELECT COUNT(*) FROM admins";
+
+        try (Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(sql)) {
+
+            if (rs.next() && rs.getInt(1) == 0) {
+                String passwordHash = hashPassword("admin123".toCharArray());
+
+                try (PreparedStatement ps = connection.prepareStatement(
+                        "INSERT INTO admins(username, password_hash) VALUES (?, ?)")) {
+                    ps.setString(1, "admin");
+                    ps.setString(2, passwordHash);
+                    ps.executeUpdate();
+                }
+            }
+        }
+    }
+    
+    // ===== Hash dan verifikasi password =====
+    private String hashPassword(char[] password) throws SQLException {
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
+
+        try {
+            KeySpec spec = new PBEKeySpec(password, salt, 120000, 256);
+            SecretKeyFactory factory =
+                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+
+            byte[] hash = factory.generateSecret(spec).getEncoded();
+
+            return Base64.getEncoder().encodeToString(salt)
+                    + ":" + Base64.getEncoder().encodeToString(hash);
+
+        } catch (Exception e) {
+            throw new SQLException("Gagal membuat password admin.", e);
+        }
+    }
+
+    private boolean verifyPassword(char[] password, String storedHash) {
+        try {
+            String[] parts = storedHash.split(":");
+
+            byte[] salt = Base64.getDecoder().decode(parts[0]);
+            byte[] expectedHash = Base64.getDecoder().decode(parts[1]);
+
+            KeySpec spec = new PBEKeySpec(password, salt, 120000, 256);
+            SecretKeyFactory factory =
+                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+
+            byte[] actualHash = factory.generateSecret(spec).getEncoded();
+
+            return java.security.MessageDigest.isEqual(
+                    expectedHash, actualHash);
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+    
+     // ===== Autentikasi login admin =====
+    boolean authenticateAdmin(String username, char[] password)
+            throws SQLException {
+
+        String sql = "SELECT password_hash FROM admins WHERE username = ?";
+
+        try (Connection connection = connect();
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+
+            ps.setString(1, username);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return verifyPassword(password, rs.getString("password_hash"));
+                }
+            }
+        }
+
+        return false;
+        }
+
 
     private void seedTrips(Connection connection) throws SQLException {
         String sql = "INSERT INTO trips(bus_name, origin, destination, departure, price, capacity) VALUES (?, ?, ?, ?, ?, ?)";
