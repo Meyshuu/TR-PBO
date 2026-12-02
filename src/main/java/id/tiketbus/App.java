@@ -40,6 +40,7 @@ public final class App {
     
     // ===== Status login admin =====
     private boolean adminLoggedIn = false;
+    private String currentAdmin;
 
     private final JTextField busName = new JTextField(14);
     private final JTextField origin = new JTextField(10);
@@ -113,6 +114,7 @@ public final class App {
 
             if (valid) {
                 adminLoggedIn = true;
+                currentAdmin = username.getText().trim();
                 message("Login Admin berhasil!");
                 return true;
             }
@@ -132,6 +134,7 @@ public final class App {
     // ===== Fitur logout admin ====
     private void logoutAdmin() {
         adminLoggedIn = false;
+        currentAdmin = null;
 
         JTabbedPane tabs = (JTabbedPane)
                 frame.getContentPane().getComponent(0);
@@ -141,6 +144,54 @@ public final class App {
         message("Admin berhasil logout.");
     }
 
+
+    private void requireAdmin() {
+        if (!adminLoggedIn || currentAdmin == null)
+            throw new IllegalArgumentException("Login admin terlebih dahulu.");
+    }
+
+    private void addAdmin() {
+        run(() -> {
+            requireAdmin();
+            JTextField name = new JTextField(15);
+            JPasswordField password = new JPasswordField(15);
+            JPanel panel = new JPanel(new GridLayout(2, 2, 8, 8));
+            panel.add(new JLabel("Username baru:")); panel.add(name);
+            panel.add(new JLabel("Password (min. 8):")); panel.add(password);
+            if (JOptionPane.showConfirmDialog(frame, panel, "Tambah Admin",
+                    JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+            char[] value = password.getPassword();
+            try {
+                database.createAdmin(required(name.getText(), "Username"), value);
+                message("Admin baru berhasil ditambahkan.");
+            } finally { java.util.Arrays.fill(value, '\0'); }
+        });
+    }
+
+    private void removeAdmin() {
+        run(() -> {
+            requireAdmin();
+            List<String> names = database.getOtherAdmins(currentAdmin);
+            if (names.isEmpty()) { message("Tidak ada admin lain untuk dihapus."); return; }
+            String target = (String) JOptionPane.showInputDialog(frame, "Pilih akun admin lain:",
+                    "Hapus Admin", JOptionPane.PLAIN_MESSAGE, null, names.toArray(), names.get(0));
+            if (target == null) return;
+            if (JOptionPane.showConfirmDialog(frame, "Hapus admin " + target + "?",
+                    "Konfirmasi", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+                database.deleteAdmin(currentAdmin, target);
+                message("Admin berhasil dihapus.");
+            }
+        });
+    }
+
+    private Integer chooseSeat(Database.Trip trip, int exceptBookingId) throws SQLException {
+        List<Integer> available = database.availableSeats(trip.id(), exceptBookingId);
+        if (available.isEmpty()) { message("Tidak ada kursi tersedia."); return null; }
+        return (Integer) JOptionPane.showInputDialog(frame,
+                "Pilih nomor kursi yang tersedia (kapasitas " + trip.capacity() + "):",
+                "Pilih Kursi - " + trip.busName(), JOptionPane.PLAIN_MESSAGE,
+                null, available.toArray(), available.get(0));
+    }
 
     // Menyusun form profil, pilihan perjalanan, dan tabel pesanan member.
     private JPanel createMemberPanel() {
@@ -200,6 +251,8 @@ public final class App {
         actions.add(button("Hapus Perjalanan", this::deleteTrip));
         actions.add(button("Bersihkan Form", this::clearTripForm));
         actions.add(button("Muat Ulang", this::refreshTrips));
+        actions.add(button("Tambah Admin", this::addAdmin));
+        actions.add(button("Hapus Admin", this::removeAdmin));
         actions.add(button("Logout Admin", this::logoutAdmin));
 
         JPanel header = new JPanel(new BorderLayout());
@@ -252,7 +305,9 @@ public final class App {
         run(() -> {
             requireMember();
             Database.Trip trip = selectedTrip();
-            int id = database.book(currentMember.id(), trip.id());
+            Integer seat = chooseSeat(trip, 0);
+            if (seat == null) return;
+            int id = database.book(currentMember.id(), trip.id(), seat);
             refreshMemberTrips();
             refreshMemberBookings();
             refreshBookings();
@@ -266,7 +321,9 @@ public final class App {
             requireMember();
             Database.Booking booking = selectedMemberBooking();
             Database.Trip trip = selectedTrip();
-            database.reschedule(booking.id(), currentMember.id(), trip.id());
+            Integer seat = chooseSeat(trip, booking.id());
+            if (seat == null) return;
+            database.reschedule(booking.id(), currentMember.id(), trip.id(), seat);
             refreshMemberTrips();
             refreshMemberBookings();
             refreshBookings();
