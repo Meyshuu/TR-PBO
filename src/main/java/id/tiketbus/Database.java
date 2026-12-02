@@ -191,6 +191,55 @@ final class Database {
         }
 
 
+    List<String> getOtherAdmins(String currentAdmin) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(
+                "SELECT username FROM admins WHERE username<>? ORDER BY username")) {
+            ps.setString(1, currentAdmin);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) names.add(rs.getString(1));
+            }
+        }
+        return names;
+    }
+
+    void createAdmin(String username, char[] password) throws SQLException {
+        if (username.isBlank() || password.length < 8)
+            throw new IllegalArgumentException("Username wajib diisi dan password minimal 8 karakter.");
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO admins(username,password_hash) VALUES (?,?)")) {
+            ps.setString(1, username);
+            ps.setString(2, hashPassword(password));
+            ps.executeUpdate();
+        }
+    }
+
+    void deleteAdmin(String currentAdmin, String target) throws SQLException {
+        if (target.equals(currentAdmin)) throw new SQLException("Tidak dapat menghapus akun sendiri.");
+        try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(
+                "DELETE FROM admins WHERE username=? AND username<>? AND EXISTS (SELECT 1 FROM admins WHERE username=?)")) {
+            ps.setString(1, target);
+            ps.setString(2, currentAdmin);
+            ps.setString(3, currentAdmin);
+            if (ps.executeUpdate() == 0) throw new SQLException("Admin tidak ditemukan atau sesi tidak valid.");
+        }
+    }
+
+    List<Integer> availableSeats(int tripId, int exceptBookingId) throws SQLException {
+        try (Connection c = connect()) {
+            Trip trip = getTrip(c, tripId);
+            boolean[] occupied = occupiedSeats(c, tripId, trip.capacity(), exceptBookingId);
+            List<Integer> seats = new ArrayList<>();
+            for (int i = 1; i <= trip.capacity(); i++) if (!occupied[i]) seats.add(i);
+            return seats;
+        }
+    }
+
+    private void validateSeat(Connection c, int tripId, int capacity, int seat, int exceptBookingId) throws SQLException {
+        if (seat < 1 || seat > capacity || occupiedSeats(c, tripId, capacity, exceptBookingId)[seat])
+            throw new SQLException("Kursi tidak tersedia. Silakan pilih kursi lain.");
+    }
+
     private void seedTrips(Connection connection) throws SQLException {
         String sql = "INSERT INTO trips(bus_name, origin, destination, departure, price, capacity) VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -331,12 +380,12 @@ final class Database {
     }
 
     // Booking dijalankan sebagai transaksi agar kursi dan catatan pesanan tersimpan bersama.
-    int book(int memberId, int tripId) throws SQLException {
+    int book(int memberId, int tripId, int seat) throws SQLException {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
             try {
                 Trip trip = getTrip(connection, tripId);
-                int seat = findAvailableSeat(connection, tripId, trip.capacity(), 0);
+                validateSeat(connection, tripId, trip.capacity(), seat, 0);
                 try (PreparedStatement ps = connection.prepareStatement("""
                         INSERT INTO bookings(member_id, trip_id, seat, status, created_at)
                         VALUES (?, ?, ?, 'AKTIF', ?)
@@ -362,12 +411,12 @@ final class Database {
     }
 
     // Jadwal dan nomor kursi berubah dalam satu transaksi; kegagalan membatalkan seluruh perubahan.
-    void reschedule(int bookingId, int memberId, int newTripId) throws SQLException {
+    void reschedule(int bookingId, int memberId, int newTripId, int seat) throws SQLException {
         try (Connection connection = connect()) {
             connection.setAutoCommit(false);
             try {
                 Trip trip = getTrip(connection, newTripId);
-                int seat = findAvailableSeat(connection, newTripId, trip.capacity(), bookingId);
+                validateSeat(connection, newTripId, trip.capacity(), seat, bookingId);
                 try (PreparedStatement ps = connection.prepareStatement("""
                         UPDATE bookings SET trip_id=?, seat=?
                         WHERE id=? AND member_id=? AND status='AKTIF'
@@ -404,8 +453,8 @@ final class Database {
         throw new SQLException("Perjalanan tidak ditemukan.");
     }
 
-    // Mencari nomor kursi kosong terkecil dan menolak pemesanan jika kapasitas habis.
-    private int findAvailableSeat(Connection connection, int tripId, int capacity, int exceptBookingId) throws SQLException {
+    // Memetakan kursi yang sedang terisi untuk validasi dan pilihan member.
+    private boolean[] occupiedSeats(Connection connection, int tripId, int capacity, int exceptBookingId) throws SQLException {
         boolean[] occupied = new boolean[capacity + 1];
         try (PreparedStatement ps = connection.prepareStatement("""
                 SELECT seat FROM bookings
@@ -422,12 +471,7 @@ final class Database {
                 }
             }
         }
-        for (int seat = 1; seat <= capacity; seat++) {
-            if (!occupied[seat]) {
-                return seat;
-            }
-        }
-        throw new SQLException("Perjalanan sudah penuh.");
+        return occupied;
     }
 
     void cancel(int bookingId, int memberId) throws SQLException {
