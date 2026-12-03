@@ -2,21 +2,20 @@
 
 ## 1. Gambaran umum
 
-Aplikasi ini adalah program desktop untuk mengelola jadwal perjalanan bus dan pemesanan tiket. Antarmukanya dibuat dengan **Java Swing**, sedangkan data disimpan secara lokal menggunakan **SQLite** melalui JDBC.
+Aplikasi desktop ini mengelola jadwal bus dan pemesanan tiket dengan Java Swing dan SQLite.
 
-Ada dua bagian pada jendela utama:
+- **Member:** daftar/masuk berdasarkan nomor telepon, ubah profil, pilih perjalanan dan kursi tertentu, pesan tiket, lihat riwayat, ubah jadwal, dan batalkan pesanan tanpa refund.
+- **Admin:** login, kelola akun admin, CRUD perjalanan, atur harga/waktu/kapasitas, dan lihat rekap transaksi.
+- Tab admin meminta login. Akun admin demo pada database baru adalah `admin` / `admin123`.
 
-- **Member - Pemesanan:** membuat atau membuka profil berdasarkan nomor telepon, melihat perjalanan dan ketersediaan kursi, memesan tiket, melihat daftar pesanan, mengubah jadwal, dan membatalkan pesanan.
-- **Admin - Kelola Bus:** mengelola data perjalanan dan melihat rekap pesanan member.
+Pembayaran tidak diproses oleh layanan eksternal. Pembatalan hanya mengubah status transaksi dan tidak mengembalikan dana.
 
-Ini adalah aplikasi demonstrasi lokal. Tab admin belum meminta login admin, dan proses pembayaran/refund tidak terhubung ke layanan pembayaran.
-
-## 2. Teknologi dan cara menjalankan
+## 2. Teknologi dan menjalankan
 
 - Java 17 atau lebih baru
 - Maven
 - Swing untuk GUI
-- SQLite dan driver `sqlite-jdbc`
+- SQLite melalui JDBC
 
 Jalankan dari folder proyek:
 
@@ -24,137 +23,80 @@ Jalankan dari folder proyek:
 mvn compile exec:java
 ```
 
-File database bernama `bus_ticket.db` dibuat di **working directory** saat aplikasi dijalankan. Database baru otomatis diisi tiga perjalanan contoh. File database yang sudah ada tidak direset saat aplikasi dibuka.
+Database `bus_ticket.db` berada di working directory saat aplikasi dijalankan. Database baru berisi tiga perjalanan contoh dan akun admin demo bila belum ada admin. Database lama tidak direset.
 
 ## 3. Struktur proyek
 
-```text
-.
-├── pom.xml
-├── README.md
-├── docs/
-│   ├── wiki.md
-│   └── materi-presentasi.md
-└── src/main/java/id/tiketbus/
-    ├── App.java
-    └── Database.java
-```
-
-### [`App.java`](../src/main/java/id/tiketbus/App.java)
-
-Mengatur jendela, komponen Swing, event tombol, validasi input dari form, dan pembaruan tampilan setelah data berubah. Kelas ini memanggil `Database` untuk membaca atau menyimpan data, bukan menulis SQL sendiri.
-
-Metode alur utama:
-
-| Metode | Tanggung jawab |
+| File | Tanggung jawab |
 |---|---|
-| `main` | Menjadwalkan pembuatan GUI pada Swing Event Dispatch Thread, memilih tampilan sistem, lalu membuat database dan aplikasi. |
-| `createMemberPanel` | Membuat tab profil dan pemesanan member. |
-| `createAdminPanel` | Membuat form perjalanan dan tabel rekap admin. |
-| `registerMember` / `updateProfile` | Membuat atau memperbarui profil member. |
-| `bookTicket` / `rescheduleTicket` / `cancelTicket` | Menangani aksi pemesanan member dan menyegarkan data tampilan. |
-| `createTrip` / `updateTrip` / `deleteTrip` | Menangani CRUD perjalanan dari tab admin. |
-| `readTripForm` | Memvalidasi form admin dan mengubah waktu masukan menjadi data perjalanan. |
-| `refreshMemberTrips`, `refreshTrips`, `refreshMemberBookings`, `refreshBookings` | Memuat ulang data dari database ke komponen GUI. |
-| `run` | Menampilkan pesan kesalahan SQL atau validasi sebagai dialog, bukan membiarkan error hilang. |
+| [`App.java`](../src/main/java/id/tiketbus/App.java) | Launcher aplikasi; mengatur Look and Feel dan membuat GUI di Swing Event Dispatch Thread. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java) | Form JFrame, komponen Swing, event listener, validasi, dan alur UI member/admin. |
+| [`TiketBusFrame.form`](../src/main/java/id/tiketbus/TiketBusFrame.form) | Metadata komponen/layout NetBeans GUI Builder, termasuk hierarki panel dan constraint judul tab. Tetap dipasangkan dengan source Java. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java) | Skema SQLite, autentikasi admin, aturan kursi, serta operasi member/perjalanan/pemesanan. |
+| [`FormMetadataContractTest.java`](../src/test/java/id/tiketbus/FormMetadataContractTest.java) | Pemeriksaan mandiri bahwa nama komponen wajib ada di metadata dan source Java. |
+| [`pom.xml`](../pom.xml) | Java release 17, dependensi SQLite JDBC, dan launcher Maven `id.tiketbus.App`. |
 
-Tabel memakai `DefaultTableModel` yang dibuat tidak dapat diedit langsung. Perubahan data dilakukan melalui tombol dan form.
+### Form dan event UI
 
-### [`Database.java`](../src/main/java/id/tiketbus/Database.java)
+`TiketBusFrame` memiliki konstruktor tanpa argumen untuk preview GUI Builder. Konstruktor tersebut membuat tampilan dan model tabel tanpa membuka database. Konstruktor dengan `Database` memasang semua listener, lalu memuat perjalanan dan rekap.
 
-Mengelola koneksi SQLite, pembuatan skema, data contoh, query, dan aturan pemesanan. Kelas ini memakai `PreparedStatement` untuk memasukkan parameter query serta `try-with-resources` untuk menutup koneksi dan statement.
+Komponen hasil GUI Builder berada di bagian `initComponents()` dan deklarasi variabel pada [TiketBusFrame.java](../src/main/java/id/tiketbus/TiketBusFrame.java#L511). Tab member memakai dua baris kontrol di atas tabel pemesanan; tab admin menempatkan form dan tombol di header serta tabel di tengah. Field teks memakai jumlah kolom eksplisit di Java dan `.form`, agar lebar awalnya terlihat saat `FlowLayout` digunakan dan tetap dapat diedit lewat NetBeans. Handler dan event listener berada di luar area generated agar perilaku aplikasi terpisah dari kode yang dapat ditulis ulang oleh NetBeans.
 
-Record yang menjadi bentuk data:
+### Database
 
-- `Trip`: data bus, rute, jadwal, harga, kapasitas, dan kursi tersedia.
-- `Member`: ID, nama, dan nomor telepon.
-- `Booking`: data pesanan dan informasi perjalanan/member yang ditampilkan pada tabel.
-
-### [`pom.xml`](../pom.xml)
-
-Mendefinisikan koordinat Maven, versi Java 17, dependensi SQLite JDBC, dan kelas utama `id.tiketbus.App` untuk plugin `exec`.
+Kelas [`Database.java`](../src/main/java/id/tiketbus/Database.java) menggunakan `PreparedStatement` dan try-with-resources. Record `Trip`, `Member`, dan `Booking` menjadi bentuk data yang digunakan GUI.
 
 ## 4. Skema database
 
-Database membuat tiga tabel:
+Database memiliki tabel `members`, `trips`, `bookings`, dan `admins`.
 
-### `members`
+- `members`: ID, nama, nomor telepon unik.
+- `trips`: bus, asal, tujuan, waktu keberangkatan, harga positif, dan kapasitas.
+- `bookings`: member, perjalanan, nomor kursi, status, snapshot harga (`price_paid`), dan waktu transaksi.
+- `admins`: username unik dan hash kata sandi; password tidak disimpan sebagai teks biasa.
 
-| Kolom | Keterangan |
-|---|---|
-| `id` | Primary key otomatis. |
-| `name` | Nama member, wajib diisi. |
-| `phone` | Nomor telepon, wajib diisi dan unik. Digunakan untuk menemukan profil yang sudah ada. |
+Skema dan index dibuat pada [`initialize()`](../src/main/java/id/tiketbus/Database.java#L60). Migrasi kolom `price_paid` untuk database lama ada pada [`migrateBookingPrice()`](../src/main/java/id/tiketbus/Database.java#L123). Index unik parsial memastikan kursi pada pemesanan aktif tidak terduplikasi; pesanan batal tetap tercatat dan kursinya bisa digunakan kembali.
 
-### `trips`
+## 5. Alur member
 
-| Kolom | Keterangan |
-|---|---|
-| `id` | Primary key otomatis. |
-| `bus_name` | Nama atau jenis bus. |
-| `origin`, `destination` | Kota asal dan tujuan. |
-| `departure` | Waktu keberangkatan dalam teks `yyyy-MM-dd HH:mm`. |
-| `price` | Harga dalam rupiah sebagai bilangan bulat positif. |
-| `capacity` | Jumlah kursi, harus lebih dari nol. |
+1. Isi nama dan nomor telepon, lalu pilih **Daftar / Masuk**. [`registerMember()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L203) membuat atau menemukan profil berdasarkan nomor telepon.
+2. Pilih perjalanan. Aplikasi menampilkan daftar kursi yang tersedia melalui [`chooseSeat()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L190) dan [`availableSeats()`](../src/main/java/id/tiketbus/Database.java#L263).
+3. [`bookTicket()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L239) memanggil [`book()`](../src/main/java/id/tiketbus/Database.java#L419). Pemesanan disimpan dalam transaksi dan harga saat pembelian dicatat.
+4. Pilih baris pemesanan untuk mengubah jadwal dengan [`rescheduleTicket()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L256), atau batalkan dengan [`cancelTicket()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L274).
+5. Pesanan batal tetap terlihat di riwayat, namun tidak lagi mengunci kursi dan tidak menghasilkan refund.
 
-### `bookings`
+Nomor telepon berfungsi sebagai pencarian profil, bukan autentikasi dengan password. Jangan gunakan aplikasi ini sebagai sistem identitas produksi.
 
-| Kolom | Keterangan |
-|---|---|
-| `id` | Primary key otomatis. |
-| `member_id` | Relasi ke member. |
-| `trip_id` | Relasi ke perjalanan. |
-| `seat` | Nomor kursi yang ditetapkan aplikasi. |
-| `status` | `AKTIF` atau `DIBATALKAN`. |
-| `created_at` | Waktu pembuatan pesanan. |
+## 6. Alur admin
 
-Foreign key menjaga referensi ke member dan perjalanan tetap valid. Index unik parsial `idx_bookings_active_seat` mencegah satu kursi aktif terpesan dua kali pada perjalanan yang sama. Kursi dari pesanan yang dibatalkan dapat digunakan kembali.
+- Admin memilih tab **Admin - Kelola Bus**. Listener tab meminta autentikasi sebelum membuka tab.
+- Akun admin dapat ditambahkan/dihapus melalui [`addAdmin()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L145) dan [`removeAdmin()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L169).
+- Data perjalanan dibuat, diperbarui, dan dihapus melalui [`createTrip()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L292), [`updateTrip()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L304), dan [`deleteTrip()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L315).
+- [`readTripForm()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L331) memeriksa kolom kosong, format `yyyy-MM-dd HH:mm`, tanggal kalender yang valid, harga positif, dan kapasitas.
+- Perjalanan yang memiliki riwayat pesanan tidak bisa dihapus; kapasitas tidak boleh dikurangi hingga menghilangkan kursi aktif yang sudah dipesan.
 
-## 5. Alur kerja member
-
-1. Member mengisi nama dan nomor telepon lalu memilih **Daftar / Masuk**.
-2. `findOrCreateMember` mencari nomor telepon. Jika sudah ada, profil yang sama digunakan dan namanya diperbarui; jika belum, profil baru dibuat.
-3. Daftar perjalanan menampilkan bus, rute, waktu, harga, dan kursi yang masih tersedia.
-4. Member memilih perjalanan dan menekan **Pesan Tiket**.
-5. Database memilih nomor kursi kosong terkecil, kemudian memasukkan pesanan berstatus `AKTIF`.
-6. Member memilih baris pesanan dan perjalanan lain untuk mengubah jadwal, atau menekan **Batalkan (tanpa refund)** untuk membatalkan.
-7. Pesanan yang dibatalkan tetap disimpan untuk riwayat, namun tidak lagi mengurangi ketersediaan kursi.
-
-Pemesanan dan perubahan jadwal dijalankan di dalam transaksi database. Jika operasi gagal, transaksi di-rollback agar perubahan parsial tidak tertinggal.
-
-## 6. Alur kerja admin
-
-- **Tambah:** isi nama bus, asal, tujuan, waktu, harga, dan kapasitas lalu pilih **Tambah Perjalanan**.
-- **Lihat:** tabel menampilkan semua perjalanan; tab rekap menampilkan pesanan beserta data member.
-- **Ubah:** pilih baris perjalanan, edit form yang terisi otomatis, lalu pilih **Simpan Perubahan**.
-- **Hapus:** pilih perjalanan dan konfirmasi penghapusan. Perjalanan yang memiliki riwayat pesanan tidak bisa dihapus karena foreign key.
-
-Waktu harus memakai format `yyyy-MM-dd HH:mm`, harga harus bilangan bulat positif, dan kapasitas harus bilangan bulat positif. Kapasitas tidak dapat diturunkan hingga lebih kecil dari nomor kursi aktif yang sudah dipesan.
+Pada database baru, [`ensureDefaultAdmin()`](../src/main/java/id/tiketbus/Database.java#L143) membuat akun demo `admin` / `admin123` hanya jika tabel admin masih kosong. Password disimpan dengan PBKDF2 pada [`hashPassword()`](../src/main/java/id/tiketbus/Database.java#L162).
 
 ## 7. Validasi dan aturan penting
 
-- Profil harus dipilih sebelum member memesan, mengubah, atau membatalkan pesanan.
-- Nama, nomor telepon, rute, dan waktu tidak boleh kosong.
-- Pemesanan pada perjalanan penuh ditolak.
-- Nomor kursi aktif unik untuk kombinasi perjalanan dan kursi.
-- Pesanan yang tidak aktif tidak dapat dijadwalkan ulang atau dibatalkan kembali.
-- Harga yang ditampilkan di riwayat dibaca dari data perjalanan saat ini; harga transaksi historis tidak disimpan sebagai salinan terpisah pada `bookings`.
-- Identitas member hanya ditentukan melalui nomor telepon; aplikasi belum menyediakan kata sandi atau autentikasi.
-- Pesanan batal tidak menghapus riwayat transaksi dan tidak menghasilkan refund.
+- Member harus masuk berdasarkan nomor telepon sebelum memesan, menjadwalkan ulang, membatalkan, atau memperbarui profil.
+- Operasi pemesanan memvalidasi kursi di database, bukan hanya mengandalkan daftar yang tampil.
+- Perubahan booking dilakukan dalam transaksi agar kegagalan tidak meninggalkan pembaruan parsial.
+- Form admin menolak input wajib yang kosong, tanggal dengan format salah, dan harga bukan bilangan positif.
+- Pesanan batal tidak dapat diubah atau dibatalkan lagi.
+- Error SQL dan validasi ditampilkan sebagai dialog melalui [`run()`](../src/main/java/id/tiketbus/TiketBusFrame.java#L482).
 
-## 8. Peta kode
+## 8. Membuka form di NetBeans
 
-| Bagian | Lokasi |
-|---|---|
-| Inisialisasi aplikasi dan pembuatan tab | [`App.java`](../src/main/java/id/tiketbus/App.java): `main`, konstruktor `App`, `createMemberPanel`, `createAdminPanel` |
-| Aksi pemesanan member | [`App.java`](../src/main/java/id/tiketbus/App.java): `registerMember`, `bookTicket`, `rescheduleTicket`, `cancelTicket` |
-| Aksi CRUD perjalanan | [`App.java`](../src/main/java/id/tiketbus/App.java): `createTrip`, `updateTrip`, `deleteTrip`, `readTripForm` |
-| Refresh tabel GUI | Metode `refresh...` pada [`App.java`](../src/main/java/id/tiketbus/App.java) |
-| Pembuatan skema dan data awal | [`Database.java`](../src/main/java/id/tiketbus/Database.java): `initialize`, `seedTrips` |
-| Data perjalanan dan member | [`Database.java`](../src/main/java/id/tiketbus/Database.java): `getTrips`, `saveTrip`, `findOrCreateMember`, `updateMember` |
-| Pemesanan, penjadwalan ulang, pembatalan | [`Database.java`](../src/main/java/id/tiketbus/Database.java): `book`, `reschedule`, `cancel` |
-| Rekap transaksi | [`Database.java`](../src/main/java/id/tiketbus/Database.java): `getBookings` |
+Buka proyek Maven di Apache NetBeans 31, lalu buka `TiketBusFrame.java` di **Source Packages > id.tiketbus** dan pindah ke tab **Design**. Jangan pisahkan file `.java` dan `.form`. Metadata tab memakai `JTabbedPaneConstraints` NetBeans agar judulnya tampil, tetapi Design view tetap perlu dibuka, disimpan, dan dibuka ulang di NetBeans 31 untuk konfirmasi. Gunakan [README](../README.md) untuk checklist penerimaan dan petunjuk pengujian dengan salinan database.
 
-## 9. Pengembangan lanjutan
+## 9. Pengujian
 
-Jika aplikasi akan digunakan di luar demonstrasi, pertimbangkan menambahkan autentikasi dan otorisasi admin, validasi nomor telepon, penyimpanan harga pada saat transaksi, alur pembayaran/refund yang nyata, serta pengujian otomatis yang dijalankan lewat Maven.
+`mvn test` mengompilasi source dan test dengan target Java 17. Dua pemeriksaan mandiri tidak memakai framework test dan perlu dijalankan secara eksplisit di PowerShell:
+
+```powershell
+java -cp "target\test-classes;target\classes" id.tiketbus.FormMetadataContractTest .
+java -cp "target\test-classes;target\classes" id.tiketbus.DepartureDateValidationTest
+```
+
+Pemeriksaan ini meliputi nama komponen pada `.form`/Java dan parsing tanggal kalender. Mereka tidak menggantikan uji Design view atau uji GUI lengkap di NetBeans.
