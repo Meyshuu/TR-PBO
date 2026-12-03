@@ -17,10 +17,12 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 final class Database {
+
     private static final String URL = "jdbc:sqlite:bus_ticket.db";
 
     record Trip(int id, String busName, String origin, String destination, String departure,
-                long price, int capacity, int availableSeats) {
+            long price, int capacity, int availableSeats) {
+
         @Override
         public String toString() {
             return busName + " | " + origin + " - " + destination + " | " + departure
@@ -29,10 +31,14 @@ final class Database {
         }
     }
 
-    record Member(int id, String name, String phone) { }
+    record Member(int id, String name, String phone) {
+
+    }
 
     record Booking(int id, String memberName, String memberPhone, String busName, String route,
-                   String departure, int seat, long price, String status, String createdAt) { }
+            String departure, int seat, long price, String status, String createdAt) {
+
+    }
 
     Database() throws SQLException {
         try {
@@ -71,6 +77,7 @@ final class Database {
                         capacity INTEGER NOT NULL CHECK (capacity > 0)
                     )
                     """);
+            // ==== Menambahkan kolom baru price_paid di tabel booking ====
             statement.execute("""
                     CREATE TABLE IF NOT EXISTS bookings (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -78,9 +85,13 @@ final class Database {
                         trip_id INTEGER NOT NULL REFERENCES trips(id),
                         seat INTEGER NOT NULL,
                         status TEXT NOT NULL CHECK (status IN ('AKTIF', 'DIBATALKAN')),
+                        price_paid INTEGER NOT NULL DEFAULT 0 CHECK (price_paid >= 0),
                         created_at TEXT NOT NULL
                     )
                     """);
+
+            migrateBookingPrice(connection);
+
             // Kursi unik hanya selama status pesanan aktif, sehingga kursi batal bisa dipakai lagi.
             statement.execute("""
                     CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_active_seat
@@ -88,7 +99,7 @@ final class Database {
                     """);
             statement.execute("CREATE INDEX IF NOT EXISTS idx_bookings_member ON bookings(member_id)");
             statement.execute("CREATE INDEX IF NOT EXISTS idx_bookings_trip ON bookings(trip_id)");
-            
+
             // ===== Tabel admin =====
             statement.execute("""
                     CREATE TABLE IF NOT EXISTS admins (
@@ -97,7 +108,7 @@ final class Database {
                         password_hash TEXT NOT NULL
                     )
                     """);
-            
+
             // ===== Memastikan akun admin default tersedia =====
             ensureDefaultAdmin(connection);
             try (ResultSet rs = statement.executeQuery("SELECT COUNT(*) FROM trips")) {
@@ -107,13 +118,32 @@ final class Database {
             }
         }
     }
-    
+
+    // Database lama belum punya kolom price_paid: tambahkan lalu isi dari harga trip saat ini.
+    private void migrateBookingPrice(Connection connection) throws SQLException {
+        boolean exists = false;
+        try (Statement st = connection.createStatement(); ResultSet rs = st.executeQuery("PRAGMA table_info(bookings)")) {
+            while (rs.next()) {
+                if ("price_paid".equalsIgnoreCase(rs.getString("name"))) {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+        if (!exists) {
+            try (Statement st = connection.createStatement()) {
+                st.execute("ALTER TABLE bookings ADD COLUMN price_paid INTEGER NOT NULL DEFAULT 0");
+                st.executeUpdate("UPDATE bookings SET price_paid = "
+                        + "(SELECT price FROM trips WHERE trips.id = bookings.trip_id)");
+            }
+        }
+    }
+
     // ===== Membuat akun admin default =====
     private void ensureDefaultAdmin(Connection connection) throws SQLException {
         String sql = "SELECT COUNT(*) FROM admins";
 
-        try (Statement statement = connection.createStatement();
-             ResultSet rs = statement.executeQuery(sql)) {
+        try (Statement statement = connection.createStatement(); ResultSet rs = statement.executeQuery(sql)) {
 
             if (rs.next() && rs.getInt(1) == 0) {
                 String passwordHash = hashPassword("admin123".toCharArray());
@@ -127,7 +157,7 @@ final class Database {
             }
         }
     }
-    
+
     // ===== Hash dan verifikasi password =====
     private String hashPassword(char[] password) throws SQLException {
         byte[] salt = new byte[16];
@@ -135,8 +165,8 @@ final class Database {
 
         try {
             KeySpec spec = new PBEKeySpec(password, salt, 120000, 256);
-            SecretKeyFactory factory =
-                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            SecretKeyFactory factory
+                    = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
 
             byte[] hash = factory.generateSecret(spec).getEncoded();
 
@@ -156,8 +186,8 @@ final class Database {
             byte[] expectedHash = Base64.getDecoder().decode(parts[1]);
 
             KeySpec spec = new PBEKeySpec(password, salt, 120000, 256);
-            SecretKeyFactory factory =
-                    SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+            SecretKeyFactory factory
+                    = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
 
             byte[] actualHash = factory.generateSecret(spec).getEncoded();
 
@@ -168,15 +198,14 @@ final class Database {
             return false;
         }
     }
-    
-     // ===== Autentikasi login admin =====
+
+    // ===== Autentikasi login admin =====
     boolean authenticateAdmin(String username, char[] password)
             throws SQLException {
 
         String sql = "SELECT password_hash FROM admins WHERE username = ?";
 
-        try (Connection connection = connect();
-             PreparedStatement ps = connection.prepareStatement(sql)) {
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement(sql)) {
 
             ps.setString(1, username);
 
@@ -188,8 +217,7 @@ final class Database {
         }
 
         return false;
-        }
-
+    }
 
     List<String> getOtherAdmins(String currentAdmin) throws SQLException {
         List<String> names = new ArrayList<>();
@@ -197,15 +225,18 @@ final class Database {
                 "SELECT username FROM admins WHERE username<>? ORDER BY username")) {
             ps.setString(1, currentAdmin);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) names.add(rs.getString(1));
+                while (rs.next()) {
+                    names.add(rs.getString(1));
+                }
             }
         }
         return names;
     }
 
     void createAdmin(String username, char[] password) throws SQLException {
-        if (username.isBlank() || password.length < 8)
+        if (username.isBlank() || password.length < 8) {
             throw new IllegalArgumentException("Username wajib diisi dan password minimal 8 karakter.");
+        }
         try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(
                 "INSERT INTO admins(username,password_hash) VALUES (?,?)")) {
             ps.setString(1, username);
@@ -215,13 +246,17 @@ final class Database {
     }
 
     void deleteAdmin(String currentAdmin, String target) throws SQLException {
-        if (target.equals(currentAdmin)) throw new SQLException("Tidak dapat menghapus akun sendiri.");
+        if (target.equals(currentAdmin)) {
+            throw new SQLException("Tidak dapat menghapus akun sendiri.");
+        }
         try (Connection c = connect(); PreparedStatement ps = c.prepareStatement(
                 "DELETE FROM admins WHERE username=? AND username<>? AND EXISTS (SELECT 1 FROM admins WHERE username=?)")) {
             ps.setString(1, target);
             ps.setString(2, currentAdmin);
             ps.setString(3, currentAdmin);
-            if (ps.executeUpdate() == 0) throw new SQLException("Admin tidak ditemukan atau sesi tidak valid.");
+            if (ps.executeUpdate() == 0) {
+                throw new SQLException("Admin tidak ditemukan atau sesi tidak valid.");
+            }
         }
     }
 
@@ -230,14 +265,19 @@ final class Database {
             Trip trip = getTrip(c, tripId);
             boolean[] occupied = occupiedSeats(c, tripId, trip.capacity(), exceptBookingId);
             List<Integer> seats = new ArrayList<>();
-            for (int i = 1; i <= trip.capacity(); i++) if (!occupied[i]) seats.add(i);
+            for (int i = 1; i <= trip.capacity(); i++) {
+                if (!occupied[i]) {
+                    seats.add(i);
+                }
+            }
             return seats;
         }
     }
 
     private void validateSeat(Connection c, int tripId, int capacity, int seat, int exceptBookingId) throws SQLException {
-        if (seat < 1 || seat > capacity || occupiedSeats(c, tripId, capacity, exceptBookingId)[seat])
+        if (seat < 1 || seat > capacity || occupiedSeats(c, tripId, capacity, exceptBookingId)[seat]) {
             throw new SQLException("Kursi tidak tersedia. Silakan pilih kursi lain.");
+        }
     }
 
     private void seedTrips(Connection connection) throws SQLException {
@@ -250,7 +290,7 @@ final class Database {
     }
 
     private static void addTrip(PreparedStatement ps, String bus, String origin, String destination,
-                                LocalDateTime departure, long price, int capacity) throws SQLException {
+            LocalDateTime departure, long price, int capacity) throws SQLException {
         ps.setString(1, bus);
         ps.setString(2, origin);
         ps.setString(3, destination);
@@ -262,9 +302,7 @@ final class Database {
 
     List<Trip> getTrips() throws SQLException {
         List<Trip> trips = new ArrayList<>();
-        try (Connection connection = connect();
-             Statement statement = connection.createStatement();
-             ResultSet rs = statement.executeQuery("""
+        try (Connection connection = connect(); Statement statement = connection.createStatement(); ResultSet rs = statement.executeQuery("""
                      SELECT t.*, t.capacity - COUNT(b.id) AS available_seats
                      FROM trips t LEFT JOIN bookings b ON b.trip_id=t.id AND b.status='AKTIF'
                      GROUP BY t.id ORDER BY t.departure
@@ -295,20 +333,19 @@ final class Database {
                 }
             }
             try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            bindTrip(ps, trip);
-            if (trip.id() != 0) {
-                ps.setInt(7, trip.id());
-            }
-            if (ps.executeUpdate() == 0) {
-                throw new SQLException("Perjalanan tidak ditemukan.");
-            }
+                bindTrip(ps, trip);
+                if (trip.id() != 0) {
+                    ps.setInt(7, trip.id());
+                }
+                if (ps.executeUpdate() == 0) {
+                    throw new SQLException("Perjalanan tidak ditemukan.");
+                }
             }
         }
     }
 
     void deleteTrip(int tripId) throws SQLException {
-        try (Connection connection = connect();
-             PreparedStatement ps = connection.prepareStatement("DELETE FROM trips WHERE id=?")) {
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement("DELETE FROM trips WHERE id=?")) {
             ps.setInt(1, tripId);
             if (ps.executeUpdate() == 0) {
                 throw new SQLException("Perjalanan tidak ditemukan.");
@@ -368,8 +405,7 @@ final class Database {
 
     // Update dipisahkan dari proses daftar/masuk agar perubahan nomor telepon eksplisit.
     void updateMember(Member member) throws SQLException {
-        try (Connection connection = connect();
-             PreparedStatement ps = connection.prepareStatement("UPDATE members SET name=?, phone=? WHERE id=?")) {
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement("UPDATE members SET name=?, phone=? WHERE id=?")) {
             ps.setString(1, member.name());
             ps.setString(2, member.phone());
             ps.setInt(3, member.id());
@@ -387,13 +423,14 @@ final class Database {
                 Trip trip = getTrip(connection, tripId);
                 validateSeat(connection, tripId, trip.capacity(), seat, 0);
                 try (PreparedStatement ps = connection.prepareStatement("""
-                        INSERT INTO bookings(member_id, trip_id, seat, status, created_at)
-                        VALUES (?, ?, ?, 'AKTIF', ?)
+                        INSERT INTO bookings(member_id, trip_id, seat, status, price_paid, created_at)
+                        VALUES (?, ?, ?, 'AKTIF', ?, ?)
                         """, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setInt(1, memberId);
                     ps.setInt(2, tripId);
                     ps.setInt(3, seat);
-                    ps.setString(4, LocalDateTime.now().toString().replace('T', ' '));
+                    ps.setLong(4, trip.price());
+                    ps.setString(5, LocalDateTime.now().toString().replace('T', ' '));
                     ps.executeUpdate();
                     try (ResultSet keys = ps.getGeneratedKeys()) {
                         if (keys.next()) {
@@ -418,15 +455,19 @@ final class Database {
                 Trip trip = getTrip(connection, newTripId);
                 validateSeat(connection, newTripId, trip.capacity(), seat, bookingId);
                 try (PreparedStatement ps = connection.prepareStatement("""
-                        UPDATE bookings SET trip_id=?, seat=?
+                        UPDATE bookings
+                        SET price_paid = CASE WHEN trip_id=? THEN price_paid ELSE ? END,
+                            trip_id=?, seat=?
                         WHERE id=? AND member_id=? AND status='AKTIF'
                         """)) {
                     ps.setInt(1, newTripId);
-                    ps.setInt(2, seat);
-                    ps.setInt(3, bookingId);
-                    ps.setInt(4, memberId);
+                    ps.setLong(2, trip.price());
+                    ps.setInt(3, newTripId);
+                    ps.setInt(4, seat);
+                    ps.setInt(5, bookingId);
+                    ps.setInt(6, memberId);
                     if (ps.executeUpdate() == 0) {
-                        throw new SQLException("Pemesanan aktif tidak ditemukan.");
+                        throw new SQLException("Perjalanan tidak ditemukan.");
                     }
                 }
                 connection.commit();
@@ -475,8 +516,7 @@ final class Database {
     }
 
     void cancel(int bookingId, int memberId) throws SQLException {
-        try (Connection connection = connect();
-             PreparedStatement ps = connection.prepareStatement("""
+        try (Connection connection = connect(); PreparedStatement ps = connection.prepareStatement("""
                      UPDATE bookings SET status='DIBATALKAN'
                      WHERE id=? AND member_id=? AND status='AKTIF'
                      """)) {
@@ -493,7 +533,7 @@ final class Database {
         List<Booking> bookings = new ArrayList<>();
         String sql = """
                 SELECT b.id, m.name, m.phone, t.bus_name, t.origin, t.destination, t.departure,
-                       b.seat, t.price, b.status, b.created_at
+                       b.seat, b.price_paid, b.status, b.created_at
                 FROM bookings b
                 JOIN members m ON m.id=b.member_id
                 JOIN trips t ON t.id=b.trip_id
@@ -506,7 +546,7 @@ final class Database {
                 while (rs.next()) {
                     bookings.add(new Booking(rs.getInt("id"), rs.getString("name"), rs.getString("phone"),
                             rs.getString("bus_name"), rs.getString("origin") + " - " + rs.getString("destination"),
-                            rs.getString("departure"), rs.getInt("seat"), rs.getLong("price"),
+                            rs.getString("departure"), rs.getInt("seat"), rs.getLong("price_paid"),
                             rs.getString("status"), rs.getString("created_at")));
                 }
             }
