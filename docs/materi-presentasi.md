@@ -1,89 +1,86 @@
-# Empat Materi Presentasi Aplikasi Tiket Bus
+# Materi Presentasi Aplikasi Tiket Bus
 
-Setiap bagian dapat dibawakan oleh satu orang. Nomor baris mengacu pada source saat ini; buka tautan lalu gunakan **Ctrl+G** untuk menuju ke baris tersebut. Jangan mengubah bagian generated form secara manual saat mengedit desain di NetBeans.
+Materi ini menggantikan versi sebelumnya dan dibagi untuk empat presenter: dua membahas frontend Swing dan dua membahas backend SQLite. Nomor baris mengacu pada source saat ini; buka tautan lalu gunakan **Ctrl+G** untuk menuju ke baris tersebut. Kode GUI Builder di `TiketBusFrame.java` sebaiknya diedit melalui NetBeans Design, bukan diubah manual.
 
-## Orang 1 — JFrame, GUI Builder, dan launcher
+## Orang 1 — Frontend: jendela dan komponen GUI
 
-**Fokus:** struktur tampilan Swing dan bagaimana aplikasi dimulai.
-
-| File dan baris | Fungsi | Penjelasan kode |
-|---|---|---|
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L37), baris 37–52 | Konstruktor JFrame | Konstruktor tanpa argumen membuat preview form tanpa membuka database. Konstruktor `TiketBusFrame(Database)` memasang listener dan memuat data untuk aplikasi nyata. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L54), baris 54–66 | `initializeTableModels()` | Membuat kolom tabel member, perjalanan, dan rekap admin; semua model menolak edit langsung. Spinner kapasitas dibatasi dari 1 sampai 1000. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L68), baris 68–94 | `connectActions()` | Menghubungkan tombol ke handler. Listener perubahan tab mencegah tab admin terbuka sebelum autentikasi. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L511), baris 511–771 | `initComponents()` dan deklarasi komponen | Bagian generated membangun tab member/admin, form dan aksi terpisah, tabel pada area tengah, serta tab rekap. Field teks diberi `setColumns(...)` agar ukuran awalnya cukup untuk input; `.form` menyimpan nilai yang sama agar bisa diedit lewat NetBeans Design. |
-| [`App.java`](../src/main/java/id/tiketbus/App.java#L12), baris 12–20 | `main()` | Menjalankan pembuatan UI pada Swing Event Dispatch Thread, memilih Look and Feel, membuat `Database`, lalu menampilkan `TiketBusFrame`. |
-
-**Cara menjelaskan:** `TiketBusFrame.java` berisi layar dan event handler. `.form` adalah metadata yang dibaca NetBeans GUI Builder. `App` hanya berfungsi sebagai launcher. Java target proyek tetap 17.
-
-**Contoh narasi:**
-> “Aplikasi memakai JFrame Swing. Form memiliki tab Member dan Admin, sementara area admin memiliki tab daftar perjalanan dan rekap. Bagian visual dikelola NetBeans dari pasangan Java dan `.form`; perilaku tombol berada di luar kode generated. Launcher menjalankan semuanya pada thread khusus GUI.”
-
-**Demo:** buka pasangan file form, tunjukkan tab Design setelah kompatibilitas diuji di NetBeans, lalu tunjukkan `connectActions()` dan `App.main()`.
-
-## Orang 2 — Database, keamanan admin, dan bentuk data
-
-**Fokus:** penyimpanan SQLite dan aturan akses akun admin.
+**Fokus:** bagaimana aplikasi dimulai dan bagaimana layar disusun.
 
 | File dan baris | Fungsi | Penjelasan kode |
 |---|---|---|
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L20), baris 20–43 | Record dan konstruktor | `Trip`, `Member`, dan `Booking` mewakili data. Konstruktor memuat driver SQLite dan menginisialisasi skema. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L60), baris 60–121 | `initialize()` | Membuat tabel member, perjalanan, booking, admin, index kursi, migrasi skema, akun demo bila diperlukan, dan data perjalanan awal. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L123), baris 123–141 | `migrateBookingPrice()` | Menambahkan kolom `price_paid` pada database lama dan mengisi harga transaksi lama dari harga perjalanan. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L143), baris 143–160 | `ensureDefaultAdmin()` | Membuat `admin` / `admin123` hanya jika belum ada akun admin. Password yang disimpan adalah hash, bukan plaintext. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L162), baris 162–200 | Hash dan autentikasi password | `hashPassword()` membuat salt acak dan hash PBKDF2. `verifyPassword()` membandingkan hasil hash saat login. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L203), baris 203–260 | API akun admin | `authenticateAdmin`, `getOtherAdmins`, `createAdmin`, dan `deleteAdmin` menangani login serta manajemen admin. |
+| [`App.java`](../src/main/java/id/tiketbus/App.java#L12), baris 12-19 | `main()` | Menjalankan pembuatan GUI pada Swing Event Dispatch Thread, memilih Look and Feel sistem, membuat `Database`, lalu menampilkan `TiketBusFrame`. Jika inisialisasi gagal, aplikasi menampilkan dialog error. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L37), baris 37-52 | Konstruktor JFrame | Konstruktor tanpa argumen menyiapkan tampilan untuk preview NetBeans tanpa membuka database. Konstruktor berparameter menghubungkan database, memasang event, lalu memuat data awal. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L54), baris 54-66 | `initializeTableModels()` | Membuat kolom tabel member, perjalanan, dan rekap admin. Model tabel dibuat tidak dapat diedit langsung; spinner kapasitas dibatasi dari 1 sampai 1000. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L511), baris 511-771 | `initComponents()` dan deklarasi komponen | Membentuk tab Member dan Admin, panel form, tombol, tabel, dan susunan layout. Nilai `setColumns(...)` menentukan lebar awal field teks. |
+| [`TiketBusFrame.form`](../src/main/java/id/tiketbus/TiketBusFrame.form) | Metadata NetBeans | Menyimpan informasi komponen dan layout agar pasangan form dapat dibuka dan diedit melalui NetBeans GUI Builder. |
 
-**Konsep kode:** JDBC membuka koneksi; `PreparedStatement` mengisi parameter SQL; try-with-resources menutup koneksi dan query. Database lokal tidak direset saat aplikasi dijalankan kembali.
+**Alur tampil:** `App.main()` -> `Database` -> `TiketBusFrame` -> `setVisible(true)`.
 
 **Contoh narasi:**
-> “Lapisan Database mengelola tabel dan aturan data. Akun demo hanya dibuat jika database belum memiliki admin. Password tidak disimpan sebagai teks biasa: aplikasi menyimpan hash PBKDF2 dengan salt, lalu memverifikasi password saat admin login.”
+> "Bagian frontend dibangun dengan Java Swing. `App` hanya menjadi titik awal, sedangkan `TiketBusFrame` menampilkan tab member dan admin. NetBeans menyimpan rancangan visual pada pasangan file `.java` dan `.form`; model tabel mengatur kolom, sedangkan `initComponents()` membentuk komponen dan layout."
 
-**Demo:** tunjukkan `initialize()`, tabel admin, dan proses autentikasi. Jangan menampilkan atau mengirim file database pengguna.
+**Demo:** tunjukkan `App.main()`, tab Member/Admin, tabel, lalu jelaskan pasangan `TiketBusFrame.java` dan `.form` di NetBeans.
 
-## Orang 3 — Fitur member dan kursi
+## Orang 2 — Frontend: event, alur pengguna, dan validasi
 
-**Fokus:** profil, pilih kursi, pesan tiket, riwayat, ubah jadwal, dan pembatalan.
+**Fokus:** bagaimana klik tombol mengaktifkan fungsi dan bagaimana aplikasi memberi respons.
 
 | File dan baris | Fungsi | Penjelasan kode |
 |---|---|---|
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L203), baris 203–236 | `registerMember()` dan `updateProfile()` | Memvalidasi nama/telepon, membuat atau menemukan profil, menyimpan perubahan, dan memperbarui tabel riwayat. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L376), baris 376–415 | `findOrCreateMember()` dan `updateMember()` | Mencari profil dengan nomor telepon, membuat profil bila belum ada, dan menyimpan perubahan data. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L190), baris 190–201 | `chooseSeat()` | Meminta daftar kursi yang tersedia kepada database, lalu menampilkan dialog pilihan kursi eksplisit. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L263), baris 263–316 | `availableSeats()` dan validasi kursi | Menghasilkan nomor kursi kosong sesuai kapasitas dan menolak kursi yang sudah terpakai. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L239), baris 239–272 | `bookTicket()` dan `rescheduleTicket()` | Memastikan member dan pilihan valid, memanggil operasi database dengan ID kursi, lalu memperbarui daftar perjalanan serta riwayat. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L419), baris 419–517 | `book()` dan `reschedule()` | Menjalankan perubahan booking di transaksi. `price_paid` menyimpan harga saat pembelian dan diperbarui bila pindah perjalanan. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L274), baris 274–289 | `cancelTicket()` | Menampilkan konfirmasi, lalu meminta database mengganti status aktif menjadi dibatalkan. Refund tidak dilakukan. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L518), baris 518–550 | `cancel()` dan `getBookings()` | Menyimpan status pembatalan dan mengambil riwayat member atau semua transaksi untuk admin. |
-
-**Alur yang didemokan:** daftar/masuk member → pilih perjalanan → pilih kursi → pesan → periksa riwayat → batalkan. Kursi yang dibatalkan dapat digunakan lagi, tetapi catatan transaksi tetap tersimpan.
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L68), baris 68-94 | `connectActions()` | Menghubungkan tombol ke handler, misalnya tombol pesan ke `bookTicket()`. Listener tab meminta login sebelum tab admin dibuka; pemilihan baris perjalanan mengisi form admin. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L97), baris 97-130 | `loginAdmin()` | Membuka dialog username/password, meminta verifikasi ke backend, menyimpan status login jika valid, dan membersihkan array password setelah digunakan. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L203), baris 203-237 | `registerMember()` dan `updateProfile()` | Memeriksa input wajib, menyiapkan profil member, lalu meminta backend menyimpan atau memperbarui profil. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L239), baris 239-289 | `bookTicket()`, `rescheduleTicket()`, `cancelTicket()` | Mengambil pilihan dari komponen UI, meminta kursi yang tersedia, memanggil fungsi database, lalu memuat ulang daftar dan riwayat. Pembatalan meminta konfirmasi dan tanpa refund. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L331), baris 331-357 | `readTripForm()` dan `parseDeparture()` | Memeriksa data perjalanan, mem-parsing harga dan waktu, menolak nilai wajib kosong, harga tidak positif, dan tanggal/waktu yang tidak valid. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L359), baris 359-407 | Fungsi `refresh...()` | Meminta data terbaru ke database dan mengisi ulang pilihan perjalanan serta tabel member/admin setelah perubahan. |
+| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L482), baris 482-493 | `run()` dan `message()` | Menangani error SQL/validasi dengan dialog error dan menampilkan pesan berhasil/informasi kepada pengguna. |
 
 **Contoh narasi:**
-> “Member memilih nomor kursi dari hasil `availableSeats()`. Database tetap memvalidasi kursi ketika booking disimpan supaya dua pesanan tidak memakai kursi yang sama. Pemesanan berada dalam transaksi. Pembatalan hanya mengubah status sehingga riwayat tidak hilang.”
+> "Frontend tidak menjalankan SQL secara langsung. `connectActions()` menghubungkan tombol dengan handler. Handler membaca pilihan dan input, memanggil `Database`, lalu memperbarui tabel. Jika input salah atau database menolak perubahan, `run()` menampilkan alasan melalui dialog."
 
-## Orang 4 — Admin CRUD dan validasi
+**Demo:** daftar member dengan nomor telepon, pilih perjalanan dan pesan kursi, kemudian tunjukkan riwayat. Coba pula berpindah ke tab Admin sebelum login.
 
-**Fokus:** pengelolaan perjalanan, rekap transaksi, dan input tidak valid.
+## Orang 3 — Backend: koneksi, skema, autentikasi, dan perjalanan
+
+**Fokus:** bagaimana data disimpan serta bagaimana admin mengelola perjalanan.
 
 | File dan baris | Fungsi | Penjelasan kode |
 |---|---|---|
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L97), baris 97–143 | Login/logout admin | `loginAdmin()` memeriksa username/password; `logoutAdmin()` menutup sesi dan kembali ke tab member. `connectActions()` juga mengunci tab admin sebelum login. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L145), baris 145–188 | `addAdmin()` dan `removeAdmin()` | Membuat atau menghapus akun admin lain setelah konfirmasi; password input dibersihkan dari array karakter setelah digunakan. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L292), baris 292–330 | `createTrip()`, `updateTrip()`, `deleteTrip()` | Memanggil operasi CRUD perjalanan dan memperbarui tabel/daftar pilihan setelah data berubah. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L331), baris 331–352 | `readTripForm()` | Memeriksa input wajib, parsing waktu `yyyy-MM-dd HH:mm`, memastikan harga positif, dan membentuk data perjalanan. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L354), baris 354–357 | `parseDeparture()` | Memakai resolver strict supaya tanggal kalender yang mustahil, seperti 30 Februari, ditolak alih-alih dinormalisasi. |
-| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L318), baris 318–375 | `saveTrip()` dan `deleteTrip()` | Menyimpan perjalanan baru/perubahan, mencegah kapasitas memotong kursi aktif, dan menolak hapus perjalanan yang punya riwayat pesanan. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L359), baris 359–428 | Refresh tabel | Mengambil perjalanan dan booking dari database, lalu memasukkan record ke model tabel. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L433), baris 433–478 | Pemeriksaan pilihan dan `required()` | Memastikan tabel memiliki baris terpilih dan input tidak kosong sebelum dipakai. |
-| [`TiketBusFrame.java`](../src/main/java/id/tiketbus/TiketBusFrame.java#L482), baris 482–493 | `run()` dan `message()` | Menampilkan error database/validasi maupun informasi kepada pengguna melalui dialog. |
-
-**Aturan yang dapat didemokan:** waktu salah, harga bukan angka, harga nol/negatif, belum memilih perjalanan, atau mencoba menghapus perjalanan yang punya pesanan.
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L20), baris 20-49 | Record data dan konstruktor | `Trip`, `Member`, dan `Booking` menjadi bentuk data yang dipakai UI. Konstruktor memuat driver SQLite dan menyiapkan database. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L52), baris 52-58 | `connect()` | Membuka koneksi JDBC ke `bus_ticket.db` dan mengaktifkan foreign key SQLite pada koneksi tersebut. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L60), baris 60-121 | `initialize()` | Membuat tabel member, perjalanan, booking, admin, dan index. Jika belum ada, fungsi ini juga membuat admin demo dan data perjalanan awal. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L143), baris 143-200 | Admin dan password | Membuat akun default hanya saat belum ada admin. Password disimpan sebagai hash PBKDF2 dengan salt, lalu diverifikasi saat login; bukan disimpan sebagai teks biasa. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L203), baris 203-260 | Autentikasi dan pengelolaan admin | `authenticateAdmin()`, `createAdmin()`, dan `deleteAdmin()` menjalankan pemeriksaan dan perubahan akun dengan parameter SQL. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L303), baris 303-359 | Perjalanan | `getTrips()` membaca jadwal. `saveTrip()` membuat atau memperbarui perjalanan dan mencegah kapasitas memotong kursi aktif. `deleteTrip()` menolak penghapusan jika masih ada riwayat booking terkait. |
 
 **Contoh narasi:**
-> “Form admin divalidasi sebelum perubahan dikirim ke database. ID nol berarti perjalanan baru, sedangkan ID yang dipilih berarti update. Database juga menerapkan aturan penting seperti melarang kapasitas lebih kecil dari kursi aktif dan melarang penghapusan perjalanan yang sudah memiliki booking.”
+> "Backend pada proyek ini bukan server terpisah. Kelas `Database` berjalan di aplikasi yang sama dan menjadi lapisan penyimpanan SQLite. SQL berparameter mencegah input form disambungkan langsung ke query. Aturan penting juga diperiksa di backend, bukan hanya dipercayakan kepada tampilan."
 
-**Demo:** login admin demo → tambah perjalanan valid → pilih baris untuk mengubah → coba input tanggal/harga tidak valid → buka rekap transaksi.
+**Demo:** tunjukkan tabel pada `initialize()`, record `Trip`, dan proses simpan perjalanan. Akun demo pada database baru adalah `admin` / `admin123`.
 
-## Catatan penutup
+## Orang 4 — Backend: member, kursi, transaksi, dan riwayat
 
-Gunakan Java 17 dan Maven. Uji perubahan yang menambah atau membatalkan booking di salinan proyek/database, bukan database utama. Kompatibilitas Design view harus dikonfirmasi langsung dengan membuka `TiketBusFrame.java` di NetBeans 31.
+**Fokus:** aturan bisnis saat member memilih kursi, memesan, mengubah jadwal, dan membatalkan.
+
+| File dan baris | Fungsi | Penjelasan kode |
+|---|---|---|
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L263), baris 263-281 | `availableSeats()` dan `validateSeat()` | Membuat daftar kursi kosong sesuai kapasitas dan memvalidasi ulang kursi saat perubahan disimpan. Index unik juga mencegah kursi aktif yang sama dipesan dua kali. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L376), baris 376-417 | Profil member | `findOrCreateMember()` mencari profil berdasarkan nomor telepon, membuat profil jika belum ada, dan `updateMember()` menyimpan perubahan profil. Nomor telepon bukan autentikasi dengan password. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L419), baris 419-449 | `book()` | Memvalidasi perjalanan dan kursi, menyimpan booking beserta snapshot harga dan waktu, lalu melakukan commit. Jika proses gagal, perubahan di-rollback. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L451), baris 451-479 | `reschedule()` | Memvalidasi kursi tujuan dan memperbarui perjalanan/kursi dalam transaksi. Snapshot harga berubah bila booking pindah ke perjalanan dengan harga berbeda. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L498), baris 498-516 | `occupiedSeats()` | Membaca kursi yang sudah terpakai untuk perjalanan; status selain `AKTIF` tidak mengunci kursi. |
+| [`Database.java`](../src/main/java/id/tiketbus/Database.java#L518), baris 518-550 | `cancel()` dan `getBookings()` | Pembatalan mengubah status menjadi `DIBATALKAN`, bukan menghapus baris transaksi. Riwayat dapat dibaca untuk satu member atau seluruh member. |
+
+**Contoh narasi:**
+> "Daftar kursi yang terlihat di layar hanya membantu pemilihan. Backend tetap memvalidasi ulang kursi supaya data tetap benar. Booking disimpan dalam transaksi; jika gagal, perubahan dibatalkan. Pesanan yang dibatalkan tetap muncul di riwayat, tetapi kursinya dapat dipakai kembali dan tidak ada refund."
+
+**Demo:** pesan satu kursi, periksa riwayat, ubah jadwal, lalu batalkan dan tunjukkan bahwa status berubah sementara catatan booking tetap ada.
+
+## Ringkasan alur sistem
+
+```text
+Pengguna -> TiketBusFrame (frontend Swing) -> Database (backend aplikasi)
+                                      -> JDBC -> SQLite: bus_ticket.db
+```
+
+Jalankan proyek dengan `mvn compile exec:java`. Untuk melihat penjelasan arsitektur dan pengujian lebih lengkap, lanjutkan ke [Wiki aplikasi](wiki.md).
